@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#0b0f14">
+  <meta name="mobile-web-app-capable" content="yes">
+  <title>Sonando</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <!-- Fondo: carátula difuminada + manchas de color animadas -->
+  <div id="bg" aria-hidden="true">
+    <div class="blur" id="blur"></div>
+    <div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div>
+    <div class="shade"></div>
+  </div>
+
+  <main id="views">
+    <!-- Vista 1: reproduciendo -->
+    <section class="view" id="now" aria-label="Reproduciendo">
+      <div class="player" id="player">
+        <div class="cover-wrap"><img id="cover" alt="" crossorigin="anonymous"></div>
+        <div class="meta">
+          <h1 id="title">—</h1>
+          <p id="artist"></p>
+          <p id="next" class="next"></p>
+        </div>
+        <div class="progress">
+          <span id="pos">0:00</span>
+          <div id="bar" class="bar" role="slider" aria-label="Posición"><div id="fill"></div></div>
+          <span id="dur">0:00</span>
+        </div>
+        <div class="controls">
+          <button id="btn-shuffle" class="ctl small" aria-label="Aleatorio"><svg viewBox="0 0 24 24"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg></button>
+          <button id="btn-prev" class="ctl" aria-label="Anterior"><svg viewBox="0 0 24 24"><path class="fill" d="M19 20 9 12l10-8v16zM5 19V5"/></svg></button>
+          <button id="btn-play" class="ctl play" aria-label="Reproducir o pausar">
+            <svg viewBox="0 0 24 24" class="i-play"><path class="fill" d="M7 4v16l13-8z"/></svg>
+            <svg viewBox="0 0 24 24" class="i-pause"><path class="fill" d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>
+          </button>
+          <button id="btn-next" class="ctl" aria-label="Siguiente"><svg viewBox="0 0 24 24"><path class="fill" d="m5 4 10 8-10 8V4zM19 5v14"/></svg></button>
+          <button id="btn-repeat" class="ctl small" aria-label="Repetir"><svg viewBox="0 0 24 24"><path d="m17 2 4 4-4 4M3 11v-1a4 4 0 0 1 4-4h14M7 22l-4-4 4-4M21 13v1a4 4 0 0 1-4 4H3"/></svg><span class="one">1</span></button>
+        </div>
+        <label class="volume" id="volwrap">
+          <svg viewBox="0 0 24 24"><path class="fill" d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg>
+          <input type="range" id="vol" min="0" max="100" value="50" aria-label="Volumen">
+        </label>
+      </div>
+      <div class="lyrics" id="lyrics"><div class="lyr-inner" id="lyr-inner"></div></div>
+
+      <div class="idle hidden" id="idle">
+        <div class="big-clock" id="idle-clock">--:--</div>
+        <div class="idle-date" id="idle-date"></div>
+        <p class="idle-msg">Nada sonando ahora mismo</p>
+        <a class="btn" href="spotify:">Abrir Spotify</a>
+      </div>
+    </section>
+
+    <!-- Vista 2: estadísticas -->
+    <section class="view" id="stats" aria-label="Estadísticas">
+      <header class="stats-head">
+        <div>
+          <h2>Tu música</h2>
+          <p class="muted" id="since"></p>
+        </div>
+        <div class="seg" id="range" role="tablist">
+          <button data-range="mine" class="on">Mis datos</button>
+          <button data-range="short_term">4 semanas</button>
+          <button data-range="medium_term">6 meses</button>
+          <button data-range="long_term">1 año</button>
+        </div>
+      </header>
+      <div class="kpis" id="kpis"></div>
+      <div class="stats-grid">
+        <div class="card"><h3>Artistas</h3><ol class="rank" id="top-artists"></ol></div>
+        <div class="card"><h3>Canciones</h3><ol class="rank" id="top-tracks"></ol></div>
+        <div class="card charts">
+          <h3>Últimos 14 días</h3>
+          <div class="chart" id="chart-days"></div>
+          <h3>A qué hora escuchas</h3>
+          <div class="chart" id="chart-hours"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <nav class="dock">
+    <button class="dot on" data-view="0" aria-label="Reproduciendo"></button>
+    <button class="dot" data-view="1" aria-label="Estadísticas"></button>
+    <span class="clock" id="clock"></span>
+    <button class="gear" id="btn-settings" aria-label="Ajustes"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><i class="badge hidden" id="gear-badge"></i></button>
+  </nav>
+
+  <!-- Inicio de sesión / configuración inicial -->
+  <div class="overlay hidden" id="login">
+    <div class="panel">
+      <h2>Sonando</h2>
+      <div id="login-setup" class="hidden">
+        <p>Falta el <b>Client ID</b> de Spotify en <code>config.js</code>.</p>
+        <p class="muted">Redirect URI para registrar en el panel de Spotify:</p>
+        <code class="uri" id="redirect-uri"></code>
+      </div>
+      <div id="login-go" class="hidden">
+        <p>Conecta tu cuenta de Spotify para ver lo que suena, la letra y tus estadísticas.</p>
+        <button class="btn" id="btn-login">Conectar con Spotify</button>
+      </div>
+      <p class="error" id="login-error"></p>
+    </div>
+  </div>
+
+  <!-- Ajustes -->
+  <div class="overlay hidden" id="settings">
+    <div class="panel">
+      <button class="close" id="settings-close" aria-label="Cerrar">×</button>
+      <h2>Ajustes</h2>
+      <div class="row">
+        <span>Sincronía de la letra</span>
+        <div class="stepper"><button id="off-minus">−</button><b id="off-val">0,4 s</b><button id="off-plus">+</button></div>
+      </div>
+      <p class="muted small">Si la letra va retrasada, súbelo; si va adelantada, bájalo.</p>
+      <div class="row">
+        <span>Historial completo de Spotify</span>
+        <label class="btn ghost">Importar JSON<input type="file" id="import-file" accept=".json,application/json" multiple hidden></label>
+      </div>
+      <p class="muted small">Archivos <code>Streaming_History_Audio_*.json</code> del «Historial de reproducción ampliado».</p>
+      <div class="row">
+        <span>Copia de seguridad de estadísticas</span>
+        <div class="row-btns">
+          <button class="btn ghost" id="backup">Descargar</button>
+          <label class="btn ghost">Restaurar<input type="file" id="restore-file" accept=".json" hidden></label>
+        </div>
+      </div>
+      <div class="row">
+        <span id="session-info">Sesión de Spotify</span>
+        <button class="btn ghost danger" id="btn-logout">Cerrar sesión</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status"></div>
+  <div class="tip hidden" id="tip"></div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
