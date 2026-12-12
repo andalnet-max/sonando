@@ -1,8 +1,8 @@
-import { CLIENT_ID, POLL_MS, LYRICS_OFFSET_MS } from './config.js';
-import * as sp from './spotify.js';
-import { fetchLyrics } from './lyrics.js';
-import { paletteFrom } from './palette.js';
-import * as stats from './stats.js';
+import { CLIENT_ID, POLL_MS, LYRICS_OFFSET_MS } from './config.js?v=2';
+import * as sp from './spotify.js?v=2';
+import { fetchLyrics } from './lyrics.js?v=2';
+import { paletteFrom } from './palette.js?v=2';
+import * as stats from './stats.js?v=2';
 
 const $ = (id) => document.getElementById(id);
 const fmtTime = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };

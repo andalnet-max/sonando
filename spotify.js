@@ -1,5 +1,5 @@
 // Autenticación (Authorization Code + PKCE) y llamadas a la Web API de Spotify.
-import { CLIENT_ID, SCOPES } from './config.js';
+import { CLIENT_ID, SCOPES } from './config.js?v=2';
 
 const TOKEN_KEY = 'spotify.tokens';
 const VERIFIER_KEY = 'spotify.verifier';
