@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=2">
+  <link rel="stylesheet" href="styles.css?v=3">
 </head>
 <body>
   <!-- Fondo: carátula difuminada + manchas de color animadas -->
@@ -27,6 +27,7 @@
       <div class="player" id="player">
         <div class="cover-wrap"><img id="cover" alt="" crossorigin="anonymous"></div>
         <div class="meta">
+          <button class="lib-link" id="btn-lib" aria-label="Abrir biblioteca"><svg viewBox="0 0 24 24"><path d="M4 4v16M8 4v16M12 5l5 15M17 4l3 1"/></svg>Biblioteca</button>
           <h1 id="title">—</h1>
           <p id="artist"></p>
           <p id="next" class="next"></p>
@@ -57,11 +58,52 @@
         <div class="big-clock" id="idle-clock">--:--</div>
         <div class="idle-date" id="idle-date"></div>
         <p class="idle-msg">Nada sonando ahora mismo</p>
-        <a class="btn" href="spotify:">Abrir Spotify</a>
+        <div class="detail-btns">
+          <button class="btn" id="idle-lib">Elegir música</button>
+          <a class="btn ghost" href="spotify:">Abrir Spotify</a>
+        </div>
       </div>
     </section>
 
-    <!-- Vista 2: estadísticas -->
+    <!-- Vista 2: biblioteca -->
+    <section class="view" id="lib" aria-label="Biblioteca">
+      <header class="lib-head">
+        <h2>Biblioteca</h2>
+        <label class="search">
+          <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input type="search" id="q" placeholder="Buscar canciones, artistas, álbumes…" autocomplete="off" enterkeyhint="search">
+        </label>
+        <div class="seg" id="lib-tabs" role="tablist">
+          <button data-tab="playlists" class="on">Listas</button>
+          <button data-tab="liked">Me gusta</button>
+          <button data-tab="albums">Álbumes</button>
+          <button data-tab="recent">Recientes</button>
+        </div>
+      </header>
+      <div class="reauth hidden" id="lib-reauth">
+        <p>Para ver tu biblioteca, Sonando necesita permiso para leer tus listas y canciones guardadas.</p>
+        <button class="btn" id="btn-reauth">Volver a conectar con Spotify</button>
+      </div>
+      <div class="lib-body" id="lib-body"></div>
+      <aside class="lib-detail hidden" id="lib-detail">
+        <button class="close" id="detail-close" aria-label="Cerrar">×</button>
+        <div class="detail-head">
+          <img id="detail-cover" alt="">
+          <div>
+            <p class="muted small" id="detail-kind"></p>
+            <h3 id="detail-title"></h3>
+            <p class="muted" id="detail-sub"></p>
+            <div class="detail-btns">
+              <button class="btn" id="detail-play">▶ Reproducir</button>
+              <button class="btn ghost" id="detail-shuffle">Aleatorio</button>
+            </div>
+          </div>
+        </div>
+        <ol class="tracks" id="detail-tracks"></ol>
+      </aside>
+    </section>
+
+    <!-- Vista 3: estadísticas -->
     <section class="view" id="stats" aria-label="Estadísticas">
       <header class="stats-head">
         <div>
@@ -91,7 +133,8 @@
 
   <nav class="dock">
     <button class="dot on" data-view="0" aria-label="Reproduciendo"></button>
-    <button class="dot" data-view="1" aria-label="Estadísticas"></button>
+    <button class="dot" data-view="1" aria-label="Biblioteca"></button>
+    <button class="dot" data-view="2" aria-label="Estadísticas"></button>
     <span class="clock" id="clock"></span>
     <button class="gear" id="btn-settings" aria-label="Ajustes"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><i class="badge hidden" id="gear-badge"></i></button>
   </nav>
@@ -145,6 +188,6 @@
   <div class="toast" id="toast" role="status"></div>
   <div class="tip hidden" id="tip"></div>
 
-  <script type="module" src="app.js?v=2"></script>
+  <script type="module" src="app.js?v=3"></script>
 </body>
 </html>

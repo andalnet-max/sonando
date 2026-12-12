@@ -15,4 +15,6 @@ export const SCOPES = [
   'user-read-currently-playing',
   'user-read-recently-played',
   'user-top-read',
+  'playlist-read-private',
+  'user-library-read',
 ];

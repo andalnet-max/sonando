@@ -1,8 +1,8 @@
-import { CLIENT_ID, POLL_MS, LYRICS_OFFSET_MS } from './config.js?v=2';
-import * as sp from './spotify.js?v=2';
-import { fetchLyrics } from './lyrics.js?v=2';
-import { paletteFrom } from './palette.js?v=2';
-import * as stats from './stats.js?v=2';
+import { CLIENT_ID, POLL_MS, LYRICS_OFFSET_MS } from './config.js?v=3';
+import * as sp from './spotify.js?v=3';
+import { fetchLyrics } from './lyrics.js?v=3';
+import { paletteFrom } from './palette.js?v=3';
+import * as stats from './stats.js?v=3';
 
 const $ = (id) => document.getElementById(id);
 const fmtTime = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
@@ -60,7 +60,8 @@ async function boot() {
   if (DEMO) {
     setupDemo();
     poll(); requestAnimationFrame(frame);
-    if (params.get('view') === 'stats') setTimeout(() => { views.scrollLeft = views.clientWidth; }, 50);
+    const vi = { lib: 1, stats: 2 }[params.get('view')];
+    if (vi) setTimeout(() => { views.scrollLeft = views.clientWidth * vi; }, 800);
     return;
   }
   if (!CLIENT_ID) return showLogin('setup');
@@ -265,7 +266,7 @@ async function cmd(fn, optimistic) {
   try { optimistic?.(); await fn(); }
   catch (e) {
     if (e instanceof sp.AuthError) return showLogin('go', e.message);
-    if (e.status === 404) toast('No hay ningún dispositivo activo: abre Spotify y pon algo');
+    if (e.status === 404) toast('Spotify no está abierto en la tablet: ábrelo una vez y vuelve a intentarlo', 5000);
     else if (e.status === 403) toast('Spotify no permite esa acción ahora');
     else toast('No se pudo: ' + e.message);
   }
@@ -276,7 +277,7 @@ function seekTo(ms) {
 }
 $('btn-play').onclick = () => {
   const playing = st?.is_playing;
-  cmd(() => (playing ? sp.player.pause() : sp.player.play()), () => {
+  cmd(() => (playing ? sp.player.pause() : startPlayback()), () => {
     if (!st) return;
     base = { progress: currentProgress(), at: performance.now() };
     st.is_playing = !playing;
@@ -314,11 +315,12 @@ views.addEventListener('scroll', () => {
   if (v === currentView) return;
   currentView = v;
   dots.forEach((d, i) => d.classList.toggle('on', i === v));
-  if (v === 1) renderStats();
+  if (v === 2) renderStats();
+  if (v === 1) openLibrary();
   hideTip();
 }, { passive: true });
-setInterval(() => { if (currentView === 1 && document.visibilityState === 'visible') renderStats(); }, 60000);
-window.addEventListener('resize', () => { views.scrollLeft = views.clientWidth * currentView; lyr.active = -2; if (currentView === 1) renderStats(); });
+setInterval(() => { if (currentView === 2 && document.visibilityState === 'visible') renderStats(); }, 60000);
+window.addEventListener('resize', () => { views.scrollLeft = views.clientWidth * currentView; lyr.active = -2; if (currentView === 2) renderStats(); });
 
 // ---------------- Estadísticas ----------------
 let range = 'mine';
@@ -461,6 +463,203 @@ function hideTip() {
   document.querySelectorAll('.bar-mark.dim').forEach((m) => m.classList.remove('dim'));
 }
 document.addEventListener('click', hideTip);
+
+// ---------------- Biblioteca ----------------
+const goView = (i) => views.scrollTo({ left: views.clientWidth * i, behavior: 'smooth' });
+$('btn-lib').onclick = () => goView(1);
+$('idle-lib').onclick = () => goView(1);
+$('btn-reauth').onclick = () => sp.login();
+
+// Reproducir: si no hay dispositivo activo, usa el de la tablet (o el primero disponible)
+async function startPlayback(body) {
+  try { return await sp.player.play(body); }
+  catch (e) {
+    if (e.status !== 404 || DEMO) throw e;
+    const list = (await sp.player.devices())?.devices || [];
+    const dev = list.find((d) => d.is_active) || list.find((d) => d.type === 'Tablet')
+      || list.find((d) => /SM-T|tab/i.test(d.name)) || list[0];
+    if (!dev) throw e;
+    return sp.player.play(body, dev.id);
+  }
+}
+// Reproduce y vuelve a la pantalla principal. shuffle: true/false para fijar el aleatorio, undefined para no tocarlo
+function playThen(body, shuffle) {
+  cmd(async () => {
+    let shuffled = shuffle === undefined || await sp.player.shuffle(shuffle).then(() => true, () => false);
+    await startPlayback(body);
+    if (!shuffled) await sp.player.shuffle(shuffle).catch(() => {});
+    setTimeout(() => goView(0), 400);
+  });
+}
+
+let libTab = 'playlists';
+const libCache = {};
+const pickImg = (imgs) => (imgs || []).filter((i) => i.url).sort((a, b) => (a.width || 0) - (b.width || 0)).find((i) => (i.width || 300) >= 200)?.url || imgs?.[0]?.url || '';
+const artistsOf = (t) => (t.artists || []).map((a) => a.name).join(', ');
+
+function openLibrary() {
+  if (DEMO) { $('lib-body').innerHTML = '<p class="lib-msg">La biblioteca necesita tu cuenta de Spotify: no está disponible en el modo demo.</p>'; return; }
+  const need = !sp.hasAllScopes();
+  $('lib-reauth').classList.toggle('hidden', !need);
+  $('lib-body').classList.toggle('hidden', need);
+  if (!need && !$('q').value.trim()) renderTab();
+}
+
+document.querySelectorAll('#lib-tabs button').forEach((b) => (b.onclick = () => {
+  libTab = b.dataset.tab;
+  document.querySelectorAll('#lib-tabs button').forEach((x) => x.classList.toggle('on', x === b));
+  $('q').value = '';
+  closeDetail();
+  renderTab();
+}));
+
+function extract(tab, r) {
+  if (!r) return [];
+  if (tab === 'playlists') return (r.items || []).filter(Boolean);
+  if (tab === 'albums') return (r.items || []).map((x) => x.album).filter(Boolean);
+  const tracks = (r.items || []).map((x) => x.track || x.item).filter((t) => t?.uri);
+  if (tab === 'recent') { const seen = new Set(); return tracks.filter((t) => !seen.has(t.id) && seen.add(t.id)); }
+  return tracks;
+}
+
+async function renderTab(more = false) {
+  const body = $('lib-body');
+  const tab = libTab;
+  let c = libCache[tab];
+  try {
+    if (!c || (!more && Date.now() - c.at > 5 * 60000)) {
+      body.innerHTML = '<p class="lib-msg">Cargando…</p>';
+      const r = await sp.library[tab]();
+      c = libCache[tab] = { at: Date.now(), items: extract(tab, r), next: tab === 'recent' ? null : r?.next };
+    } else if (more && c.next) {
+      const r = await sp.library.next(c.next);
+      c.items.push(...extract(tab, r)); c.next = r?.next;
+    }
+  } catch (e) {
+    if (libTab === tab) body.innerHTML = `<p class="lib-msg">No se pudo cargar (${esc(e.message)})</p>`;
+    return;
+  }
+  if (libTab !== tab || $('q').value.trim()) return;
+  const items = c.items;
+  if (!items.length) { body.innerHTML = '<p class="lib-msg">No hay nada aquí todavía.</p>'; return; }
+
+  if (tab === 'playlists' || tab === 'albums') {
+    const isAlbum = tab === 'albums';
+    body.innerHTML = '<div class="lib-grid"></div>';
+    renderTiles(body.firstChild, items, (o) => (isAlbum ? artistsOf(o) : o.owner?.display_name || ''), (o) => openDetail(isAlbum ? 'album' : 'playlist', o));
+  } else {
+    body.innerHTML = `<div class="detail-btns" style="margin:0 0 14px"><button class="btn" id="lt-play">▶ Reproducir</button><button class="btn ghost" id="lt-shuffle">Aleatorio</button></div><ol class="tracks"></ol>`;
+    const uris = () => items.slice(0, 300).map((t) => t.uri);
+    $('lt-play').onclick = () => playThen({ uris: uris() }, false);
+    $('lt-shuffle').onclick = () => playThen({ uris: uris() }, true);
+    renderTracks(body.querySelector('.tracks'), items, (t, i) => playThen({ uris: uris(), offset: { position: Math.min(i, 299) } }));
+  }
+  if (c.next) {
+    const b = document.createElement('button');
+    b.className = 'btn ghost more'; b.textContent = 'Cargar más';
+    b.onclick = () => { b.textContent = 'Cargando…'; renderTab(true); };
+    body.appendChild(b);
+  }
+}
+
+function renderTiles(el, items, sub, onPick, round = false) {
+  el.innerHTML = items.map((o, i) => {
+    const img = pickImg(o.images);
+    return `<button class="tile${round ? ' round' : ''}" data-i="${i}">${img ? `<img class="art" src="${esc(img)}" loading="lazy" alt="">` : '<span class="art">♪</span>'}<span class="nm">${esc(o.name)}</span><span class="sub">${esc(sub(o))}</span></button>`;
+  }).join('');
+  el.querySelectorAll('.tile').forEach((t) => (t.onclick = () => onPick(items[Number(t.dataset.i)])));
+}
+
+function renderTracks(el, tracks, onPick, fallbackImg = '') {
+  el.innerHTML = tracks.map((t, i) => {
+    const img = t.album?.images?.at(-1)?.url || fallbackImg;
+    return `<li data-i="${i}" class="${t.id === trackId ? 'cur' : ''}"><span class="n">${i + 1}</span>${img ? `<img src="${esc(img)}" loading="lazy" alt="">` : '<span class="ph"></span>'}<div class="txt"><div class="nm">${esc(t.name)}</div><div class="sub">${esc(artistsOf(t))}</div></div><span class="d">${fmtTime(t.duration_ms)}</span></li>`;
+  }).join('');
+  el.querySelectorAll('li[data-i]').forEach((li) => (li.onclick = () => onPick(tracks[Number(li.dataset.i)], Number(li.dataset.i))));
+}
+
+async function openDetail(kind, o) {
+  $('lib-detail').classList.remove('hidden');
+  const img = pickImg(o.images);
+  $('detail-cover').src = img;
+  $('detail-kind').textContent = kind === 'album' ? 'Álbum' : 'Lista';
+  $('detail-title').textContent = o.name;
+  $('detail-sub').textContent = kind === 'album' ? artistsOf(o) : (o.owner?.display_name ? 'De ' + o.owner.display_name : '');
+  $('detail-play').onclick = () => playThen({ context_uri: o.uri }, false);
+  $('detail-shuffle').onclick = () => playThen({ context_uri: o.uri }, true);
+  const list = $('detail-tracks');
+  list.innerHTML = '<li class="lib-msg">Cargando…</li>';
+  const noContent = '<li class="lib-msg">Spotify solo deja ver las canciones de las listas creadas por ti.<br>Puedes reproducirla igualmente.</li>';
+  try {
+    let tracks;
+    if (kind === 'album') {
+      tracks = (await sp.library.albumTracks(o.id))?.items || [];
+    } else {
+      const r = await sp.library.playlistItems(o.id);
+      if (!r?.items) { list.innerHTML = noContent; return; }
+      tracks = r.items.map((x) => x.item || x.track).filter((t) => t?.uri && t.type === 'track');
+    }
+    if (!tracks.length) { list.innerHTML = kind === 'album' ? '<li class="lib-msg">Sin canciones</li>' : noContent; return; }
+    renderTracks(list, tracks, (t) => playThen({ context_uri: o.uri, offset: { uri: t.uri } }), kind === 'album' ? img : '');
+  } catch (e) {
+    list.innerHTML = e.status === 403 || e.status === 404 ? noContent : `<li class="lib-msg">No se pudo cargar (${esc(e.message)})</li>`;
+  }
+}
+function closeDetail() { $('lib-detail').classList.add('hidden'); }
+$('detail-close').onclick = closeDetail;
+
+// Búsqueda
+let searchTimer;
+$('q').addEventListener('input', () => {
+  clearTimeout(searchTimer);
+  const q = $('q').value.trim();
+  if (!q) { renderTab(); return; }
+  searchTimer = setTimeout(() => doSearch(q), 450);
+});
+$('q').addEventListener('keydown', (e) => { if (e.key === 'Enter') e.target.blur(); });
+
+async function doSearch(q) {
+  if (DEMO || !sp.hasAllScopes()) return;
+  const body = $('lib-body');
+  closeDetail();
+  body.innerHTML = '<p class="lib-msg">Buscando…</p>';
+  let r;
+  try { r = await sp.library.search(q); } catch (e) { body.innerHTML = `<p class="lib-msg">No se pudo buscar (${esc(e.message)})</p>`; return; }
+  if ($('q').value.trim() !== q) return;
+  const tracks = (r?.tracks?.items || []).filter(Boolean);
+  const artists = (r?.artists?.items || []).filter(Boolean);
+  const albums = (r?.albums?.items || []).filter(Boolean);
+  const lists = (r?.playlists?.items || []).filter(Boolean);
+  if (!tracks.length && !artists.length && !albums.length && !lists.length) { body.innerHTML = '<p class="lib-msg">Sin resultados</p>'; return; }
+  body.innerHTML = '';
+  const section = (title) => {
+    const s = document.createElement('div');
+    s.className = 'lib-section';
+    s.innerHTML = `<h3>${title}</h3>`;
+    body.appendChild(s);
+    return s;
+  };
+  if (tracks.length) {
+    const ol = document.createElement('ol'); ol.className = 'tracks';
+    section('Canciones').appendChild(ol);
+    renderTracks(ol, tracks, (t) => playThen({ uris: [t.uri] }));
+  }
+  if (artists.length) {
+    const g = document.createElement('div'); g.className = 'lib-grid';
+    section('Artistas · toca para escuchar').appendChild(g);
+    renderTiles(g, artists, () => 'Artista', (a) => playThen({ context_uri: a.uri }), true);
+  }
+  if (albums.length) {
+    const g = document.createElement('div'); g.className = 'lib-grid';
+    section('Álbumes').appendChild(g);
+    renderTiles(g, albums, artistsOf, (a) => openDetail('album', a));
+  }
+  if (lists.length) {
+    const g = document.createElement('div'); g.className = 'lib-grid';
+    section('Listas').appendChild(g);
+    renderTiles(g, lists, (p) => p.owner?.display_name || '', (p) => playThen({ context_uri: p.uri }));
+  }
+}
 
 // ---------------- Ajustes ----------------
 const showOffset = () => { $('off-val').textContent = `${offset >= 0 ? '+' : ''}${nf1.format(offset / 1000)} s`; };

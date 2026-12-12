@@ -1,5 +1,5 @@
 // Autenticación (Authorization Code + PKCE) y llamadas a la Web API de Spotify.
-import { CLIENT_ID, SCOPES } from './config.js?v=2';
+import { CLIENT_ID, SCOPES } from './config.js?v=3';
 
 const TOKEN_KEY = 'spotify.tokens';
 const VERIFIER_KEY = 'spotify.verifier';
@@ -61,6 +61,7 @@ async function tokenRequest(params) {
     refresh: j.refresh_token || prev.refresh,
     expiresAt: Date.now() + (j.expires_in - 60) * 1000,
     authorizedAt: j.refresh_token && !prev.refresh ? Date.now() : (prev.authorizedAt || Date.now()),
+    scope: j.scope || prev.scope || '',
   };
   saveTokens(t);
   return t;
@@ -96,8 +97,14 @@ async function accessToken(force = false) {
   return (await refreshing).access;
 }
 
+// ¿La sesión actual tiene todos los permisos que pide config.js? (al añadir permisos hay que reconectar)
+export function hasAllScopes() {
+  const granted = (loadTokens()?.scope || '').split(' ');
+  return SCOPES.every((s) => granted.includes(s));
+}
+
 export async function api(path, { method = 'GET', query, body } = {}, retried = false) {
-  const url = API + path + (query ? '?' + new URLSearchParams(query) : '');
+  const url = (path.startsWith('https://') ? path : API + path) + (query ? '?' + new URLSearchParams(query) : '');
   const r = await fetch(url, {
     method,
     headers: { Authorization: 'Bearer ' + (await accessToken()), ...(body ? { 'Content-Type': 'application/json' } : {}) },
@@ -119,7 +126,8 @@ export async function api(path, { method = 'GET', query, body } = {}, retried = 
 export const player = {
   state: () => api('/me/player', { query: { additional_types: 'track' } }),
   queue: () => api('/me/player/queue'),
-  play: () => api('/me/player/play', { method: 'PUT' }),
+  play: (body, deviceId) => api('/me/player/play', { method: 'PUT', body, query: deviceId ? { device_id: deviceId } : undefined }),
+  devices: () => api('/me/player/devices'),
   pause: () => api('/me/player/pause', { method: 'PUT' }),
   next: () => api('/me/player/next', { method: 'POST' }),
   prev: () => api('/me/player/previous', { method: 'POST' }),
@@ -131,3 +139,15 @@ export const player = {
 
 export const top = (type, range) => api(`/me/top/${type}`, { query: { time_range: range, limit: 10 } });
 export const artist = (id) => api(`/artists/${id}`);
+
+// Biblioteca
+export const library = {
+  playlists: () => api('/me/playlists', { query: { limit: 50 } }),
+  liked: () => api('/me/tracks', { query: { limit: 50 } }),
+  albums: () => api('/me/albums', { query: { limit: 50 } }),
+  recent: () => api('/me/player/recently-played', { query: { limit: 50 } }),
+  playlistItems: (id) => api(`/playlists/${id}/items`, { query: { limit: 100 } }),
+  albumTracks: (id) => api(`/albums/${id}/tracks`, { query: { limit: 50 } }),
+  search: (q) => api('/search', { query: { q, type: 'track,artist,album,playlist', limit: 10 } }),
+  next: (url) => api(url),
+};
