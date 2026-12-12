@@ -1,8 +1,8 @@
-import { CLIENT_ID, POLL_MS, LYRICS_OFFSET_MS } from './config.js?v=3';
-import * as sp from './spotify.js?v=3';
-import { fetchLyrics } from './lyrics.js?v=3';
-import { paletteFrom } from './palette.js?v=3';
-import * as stats from './stats.js?v=3';
+import { CLIENT_ID, POLL_MS, LYRICS_OFFSET_MS } from './config.js?v=4';
+import * as sp from './spotify.js?v=4';
+import { fetchLyrics } from './lyrics.js?v=4';
+import { paletteFrom } from './palette.js?v=4';
+import * as stats from './stats.js?v=4';
 
 const $ = (id) => document.getElementById(id);
 const fmtTime = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
@@ -697,3 +697,6 @@ $('restore-file').onchange = async (e) => {
 
 window.addEventListener('pagehide', () => stats.save(true));
 boot();
+
+// App instalable (Chrome antiguo exige service worker)
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
